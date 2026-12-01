@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AirDraw AI - Gesture Controlled Canvas</title>
+  <!-- Google Fonts: Outfit for titles, Inter for body -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=Outfit:wght@400;600;700;800&display=swap" rel="stylesheet">
+  
+  <!-- MediaPipe CDN Dependencies -->
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation/selfie_segmentation.js" crossorigin="anonymous"></script>
+
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- Background Ambient Glow -->
+  <div class="ambient-glow glow-1"></div>
+  <div class="ambient-glow glow-2"></div>
+
+  <!-- Loading & Webcam Access Overlay -->
+  <div id="setup-overlay" class="overlay">
+    <div class="setup-card glass-panel">
+      <div class="logo">
+        <span class="logo-icon">✨</span>
+        <h1>AirDraw AI</h1>
+      </div>
+      <p class="description">Draw in the air using your hand gestures! Let's get your camera set up.</p>
+      
+      <div class="setup-status" id="setup-status">
+        <div class="spinner"></div>
+        <span>Loading AI Hand Tracking Models...</span>
+      </div>
+
+      <button id="start-btn" class="primary-btn" disabled>Start Drawing</button>
+      
+      <div class="permissions-notice">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22c5.523 0 10-4.477 10-10S17.523 2 12 2 2 6.477 2 12s4.477 10 10 10z"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
+        <span>Webcam access is required. All processing runs locally in your browser.</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main Application Layout -->
+  <main id="app-container">
+    <!-- Drawing Canvas (Full screen) -->
+    <canvas id="drawing-canvas"></canvas>
+
+    <!-- Top Action HUD -->
+    <header class="hud-header glass-panel">
+      <div class="hud-brand">
+        <span class="brand-dot"></span>
+        <h2>AirDraw AI</h2>
+      </div>
+      
+      <!-- Current State / Mode Status -->
+      <div id="mode-badge" class="mode-badge mode-idle">
+        <span class="mode-dot"></span>
+        <span id="mode-text">Detecting Hand...</span>
+      </div>
+
+      <!-- Action Buttons -->
+      <div class="hud-actions">
+        <button id="btn-undo" class="action-btn" title="Undo">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>
+        </button>
+        <button id="btn-clear" class="action-btn danger" title="Clear Canvas (Hold 5 fingers)">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>
+        </button>
+        <button id="btn-download" class="action-btn success" title="Save Drawing">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        </button>
+        <button id="btn-bg-settings" class="action-btn" title="Change Background">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><line x1="9" y1="3" x2="9" y2="21"/><line x1="15" y1="3" x2="15" y2="21"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="3" y1="15" x2="21" y2="15"/></svg>
+        </button>
+        <div class="separator"></div>
+        <button id="btn-toggle-guide" class="action-btn active" title="Toggle Gesture Guide">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Interactive Color Palette HUD (Visible when selecting colors with 3 fingers) -->
+    <div id="color-picker-hud" class="color-picker-hud glass-panel hide">
+      <div class="picker-title">Move index finger left/right to choose a color</div>
+      <div class="color-slider-track" id="color-slider-track">
+        <div class="color-cursor" id="color-cursor"></div>
+      </div>
+      <div class="palette-preview-row" id="palette-preview-row">
+        <!-- Will populate color circles via JS -->
+      </div>
+    </div>
+
+    <!-- Background Selector HUD (Toggled by grid button) -->
+    <div id="bg-selector-hud" class="bg-selector-hud glass-panel hide">
+      <div class="picker-title">Select Canvas Background</div>
+      <div class="bg-options-container">
+        <button class="bg-opt-btn active" data-bg="midnight" title="Midnight Space">
+          <span class="bg-preview bg-preview-midnight"></span>
+          <span class="bg-label">Midnight</span>
+        </button>
+        <button class="bg-opt-btn" data-bg="nebula" title="Cyberpunk Nebula">
+          <span class="bg-preview bg-preview-nebula"></span>
+          <span class="bg-label">Nebula</span>
+        </button>
+        <button class="bg-opt-btn" data-bg="blueprint" title="Blueprint Grid">
+          <span class="bg-preview bg-preview-blueprint"></span>
+          <span class="bg-label">Blueprint</span>
+        </button>
+        <button class="bg-opt-btn" data-bg="obsidian" title="Minimal Obsidian">
+          <span class="bg-preview bg-preview-obsidian"></span>
+          <span class="bg-label">Obsidian</span>
+        </button>
+        <button class="bg-opt-btn" data-bg="light" title="Sketchbook White">
+          <span class="bg-preview bg-preview-light"></span>
+          <span class="bg-label">Sketchbook</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Active Color/Width Indicator -->
+    <div class="brush-indicator glass-panel">
+      <div class="indicator-group">
+        <span class="indicator-label">Color</span>
+        <div id="active-color-preview" class="color-preview-circle"></div>
+      </div>
+      <div class="indicator-group">
+        <span class="indicator-label">Size</span>
+        <span id="active-size-text" class="size-text-value">8px</span>
+      </div>
+    </div>
+
+    <!-- Gesture Reference Sidebar Guide -->
+    <aside id="gesture-guide" class="gesture-guide glass-panel">
+      <h3>Gesture Quick Guide</h3>
+      <div class="guide-list">
+        <div class="guide-item" data-mode="draw">
+          <div class="gesture-icon">☝️</div>
+          <div class="guide-detail">
+            <strong>1 Finger: Draw</strong>
+            <span>Raise Index finger to draw colored strokes</span>
+          </div>
+        </div>
+        <div class="guide-item" data-mode="pan">
+          <div class="gesture-icon">✌️</div>
+          <div class="guide-detail">
+            <strong>2 Fingers: Move Pointer</strong>
+            <span>Raise Index + Middle to move without drawing</span>
+          </div>
+        </div>
+        <div class="guide-item" data-mode="color">
+          <div class="gesture-icon">🤟</div>
+          <div class="guide-detail">
+            <strong>3 Fingers: Select Color</strong>
+            <span>Raise 3 fingers and move hand left/right to change hue</span>
+          </div>
+        </div>
+        <div class="guide-item" data-mode="erase">
+          <div class="gesture-icon">🖖</div>
+          <div class="guide-detail">
+            <strong>4 Fingers: Eraser</strong>
+            <span>Raise 4 fingers to wipe away drawing strokes</span>
+          </div>
+        </div>
+        <div class="guide-item" data-mode="clear">
+          <div class="gesture-icon">🖐️</div>
+          <div class="guide-detail">
+            <strong>5 Fingers: Clear All</strong>
+            <span>Hold 5 fingers for 1.5 seconds to reset screen</span>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Floating Draggable Camera Card -->
+    <div id="camera-card" class="camera-card glass-panel">
+      <div class="camera-card-header">
+        <span class="camera-title">Live Tracking Feed</span>
+        <button id="btn-toggle-cam" class="cam-toggle-btn" title="Toggle Camera Feed View">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 12H3m8-4H3m8 8H3m10-8h8m-8 4h8m-8 4h8"/></svg>
+        </button>
+      </div>
+      <div class="camera-container" id="camera-container">
+        <!-- Hidden raw video element -->
+        <video id="webcam" autoplay playsinline style="display: none;"></video>
+        <!-- Segmentation output canvas -->
+        <canvas id="landmark-canvas"></canvas>
+      </div>
+      <!-- Background Effect Selector Footer -->
+      <div class="cam-bg-effects-bar">
+        <button class="cam-effect-btn active" data-effect="none" title="No Effect">🎥<span>Off</span></button>
+        <button class="cam-effect-btn" data-effect="blur" title="Blur Background">🌀<span>Blur</span></button>
+        <button class="cam-effect-btn" data-effect="black" title="Black Background">⬛<span>Black</span></button>
+        <button class="cam-effect-btn" data-effect="gradient" title="Gradient Background">🌈<span>Gradient</span></button>
+        <button class="cam-effect-btn" data-effect="galaxy" title="Galaxy Background">🌌<span>Galaxy</span></button>
+        <button class="cam-effect-btn" data-effect="neon" title="Neon Grid">💡<span>Neon</span></button>
+      </div>
+    </div>
+
+    <!-- Hold-To-Clear Visual Progress Overlay -->
+    <div id="clear-progress-overlay" class="clear-progress-overlay hide">
+      <div class="progress-ring-container">
+        <svg class="progress-ring" width="120" height="120">
+          <circle class="progress-ring-bg" stroke="rgba(255,255,255,0.1)" stroke-width="8" fill="transparent" r="50" cx="60" cy="60"/>
+          <circle id="progress-ring-bar" class="progress-ring-bar" stroke="#ff0844" stroke-width="8" fill="transparent" r="50" cx="60" cy="60"/>
+        </svg>
+        <div class="progress-label">
+          <span class="progress-emoji">🖐️</span>
+          <span class="progress-title">Clearing</span>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>
